@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/chatsidebar.tsx","./src/components/createroommodal.tsx","./src/components/gameboard.tsx","./src/components/hud.tsx","./src/components/lobby.tsx","./src/components/waitingroom.tsx","./src/context/socketcontext.tsx","./src/types/game.ts","./src/utils/gamevalidation.ts"],"version":"5.9.3"}

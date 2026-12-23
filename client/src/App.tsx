@@ -1,0 +1,180 @@
+import React, { useEffect, useState } from 'react';
+import { Shield, AlertCircle, CheckCircle2, Info } from 'lucide-react';
+import { useSocket } from './context/SocketContext';
+import { Lobby } from './components/Lobby';
+import { WaitingRoom } from './components/WaitingRoom';
+import { GameBoard } from './components/GameBoard';
+import { HUD } from './components/HUD';
+import { ChatSidebar } from './components/ChatSidebar';
+import { HintAction } from './types/game';
+
+function getRoomIdFromUrl(): string | null {
+  const match = window.location.pathname.match(/^\/room\/([A-Za-z0-9]+)/);
+  return match ? match[1].toUpperCase() : null;
+}
+
+export default function App() {
+  const {
+    connected,
+    playerId,
+    nickname,
+    setNickname,
+    room,
+    toasts,
+    joinRoom,
+    leaveRoom,
+    rematch,
+    movePawn,
+    placeWall,
+    requestHint,
+  } = useSocket();
+
+  const [pendingRoomId, setPendingRoomId] = useState<string | null>(() => getRoomIdFromUrl());
+  const [nameInput, setNameInput] = useState(nickname || '');
+  const [hint, setHint] = useState<HintAction | null>(null);
+
+  // Clear hint whenever the turn advances
+  useEffect(() => {
+    setHint(null);
+  }, [room?.gameState?.turnNumber]);
+
+  // Auto-join if arriving via /room/:roomId and nickname is already set
+  useEffect(() => {
+    if (connected && pendingRoomId && !room && nickname) {
+      joinRoom(pendingRoomId).then((res) => {
+        if (!res.ok) {
+          window.history.pushState({}, '', '/');
+        }
+        setPendingRoomId(null);
+      });
+    }
+  }, [connected, pendingRoomId, room, nickname, joinRoom]);
+
+  const handleNicknameJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nameInput.trim()) return;
+    setNickname(nameInput);
+    if (pendingRoomId) {
+      const res = await joinRoom(pendingRoomId, nameInput);
+      if (!res.ok) {
+        window.history.pushState({}, '', '/');
+      }
+      setPendingRoomId(null);
+    }
+  };
+
+  return (
+    <>
+      {/* Nickname Prompt for Direct Invite Links */}
+      {pendingRoomId && !nickname && !room && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-obsidian-950/95 p-4">
+          <form
+            onSubmit={handleNicknameJoin}
+            className="w-full max-w-sm rounded-2xl border border-slate-800 bg-obsidian-900 p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+                <Shield className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-white">Join Room {pendingRoomId}</h2>
+                <p className="text-xs text-slate-400">Choose a commander nickname to enter</p>
+              </div>
+            </div>
+            <input
+              type="text"
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              placeholder="Enter your nickname..."
+              maxLength={20}
+              required
+              autoFocus
+              className="w-full rounded-xl border border-slate-700 bg-obsidian-950 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-slate-950 hover:bg-amber-400 transition"
+            >
+              Enter Waiting Lobby
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Main View Router */}
+      {!room ? (
+        <Lobby />
+      ) : room.status === 'waiting' ? (
+        <WaitingRoom />
+      ) : room.gameState ? (
+        <div className="min-h-screen bg-obsidian-950 text-slate-100 p-4 sm:p-6">
+          <div className="mx-auto max-w-[1380px] grid gap-6 lg:grid-cols-12 items-start">
+            {/* Left HUD */}
+            <div className="lg:col-span-3 order-2 lg:order-1">
+              <HUD
+                gameState={room.gameState}
+                playerId={playerId}
+                isHost={room.hostId === playerId}
+                allowHostHints={Boolean(room.allowHostHints)}
+                hint={hint}
+                onRequestHint={async () => {
+                  const h = await requestHint();
+                  if (h) setHint(h);
+                }}
+                onLeave={leaveRoom}
+                onRematch={rematch}
+              />
+            </div>
+
+            {/* Center Interactive Board */}
+            <div className="lg:col-span-6 order-1 lg:order-2">
+              <GameBoard
+                gameState={room.gameState}
+                playerId={playerId}
+                hint={hint}
+                onMovePawn={(r, c) => {
+                  setHint(null);
+                  movePawn(r, c);
+                }}
+                onPlaceWall={(r, c, o) => {
+                  setHint(null);
+                  return placeWall(r, c, o);
+                }}
+              />
+            </div>
+
+            {/* Right Chat Sidebar */}
+            <div className="lg:col-span-3 order-3 lg:h-[680px]">
+              <ChatSidebar />
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Toast Notifications */}
+      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-semibold shadow-xl backdrop-blur-md ${
+              t.type === 'error'
+                ? 'border-rose-500/40 bg-rose-950/90 text-rose-200'
+                : t.type === 'success'
+                ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200'
+                : 'border-slate-700 bg-obsidian-900/95 text-slate-200'
+            }`}
+          >
+            {t.type === 'error' ? (
+              <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+            ) : t.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            ) : (
+              <Info className="h-4 w-4 text-amber-400 shrink-0" />
+            )}
+            <span>{t.message}</span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
