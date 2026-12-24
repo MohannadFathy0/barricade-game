@@ -260,7 +260,19 @@ export function getValidPawnMoves(gameState, playerId) {
       [1, 1],
     ];
     for (const [dr, dc] of diagDirs) {
-      addMove(row + dr, col + dc);
+      const tr = row + dr;
+      const tc = col + dc;
+      if (!inBounds(tr, tc, boardSize)) continue;
+      // Diagonal Dash cannot cut through walls: at least one 2-step L-path around the corner must be unblocked
+      const pathVerticalFirst =
+        !isStepBlockedByWall(row, col, tr, col, walls) &&
+        !isStepBlockedByWall(tr, col, tr, tc, walls);
+      const pathHorizontalFirst =
+        !isStepBlockedByWall(row, col, row, tc, walls) &&
+        !isStepBlockedByWall(row, tc, tr, tc, walls);
+      if (pathVerticalFirst || pathHorizontalFirst) {
+        addMove(tr, tc);
+      }
     }
   }
 

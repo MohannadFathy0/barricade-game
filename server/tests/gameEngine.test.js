@@ -274,13 +274,15 @@ test('KOTH trick cards: balanced effects (fortify, freeze, double_step, phase_wa
   const wbMoves = getValidPawnMoves(s5, 'p1');
   assert.ok(!wbMoves.some((m) => m.row === 6 && m.col === 6), 'Cannot enter Center on same turn as Wall Breaker');
 
-  // Diagonal Dash: allows diagonal steps, blocks Center (6,6)
+  // Diagonal Dash: allows diagonal steps around open corners, blocks walls and Center (6,6)
   const s6 = makeState();
   s6.players[0].pos = { row: 7, col: 7 };
+  s6.walls.push({ id: 'diag_block', row: 7, col: 7, orientation: 'H' }); // blocks (7,7)->(8,7) and (7,8)->(8,8)
   s6.players[0].trickCard = { id: 'diagonal_dash', name: 'Diagonal Dash', needsTarget: null, used: false };
   assert.equal(applyTrickCard(s6, 'p1').ok, true);
   const diagMoves = getValidPawnMoves(s6, 'p1');
-  assert.ok(diagMoves.some((m) => m.row === 8 && m.col === 8), 'Should allow diagonal step away');
+  assert.ok(!diagMoves.some((m) => m.row === 8 && m.col === 8), 'Diagonal Dash must not pass through a wall');
+  assert.ok(diagMoves.some((m) => m.row === 6 && m.col === 8), 'Should allow diagonal step when corner is open');
   assert.ok(!diagMoves.some((m) => m.row === 6 && m.col === 6), 'Diagonal Dash cannot enter Center');
 
   // Knockback: pushes opponent 1 tile away from Center (6,6)

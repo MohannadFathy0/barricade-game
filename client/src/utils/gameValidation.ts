@@ -143,7 +143,18 @@ export function getValidPawnMoves(gameState: GameState, playerId: string): Posit
       [1, 1],
     ];
     for (const [dr, dc] of diagDirs) {
-      addMove(row + dr, col + dc);
+      const tr = row + dr;
+      const tc = col + dc;
+      if (!inBounds(tr, tc, boardSize)) continue;
+      const pathVerticalFirst =
+        !isStepBlockedByWall(row, col, tr, col, walls) &&
+        !isStepBlockedByWall(tr, col, tr, tc, walls);
+      const pathHorizontalFirst =
+        !isStepBlockedByWall(row, col, row, tc, walls) &&
+        !isStepBlockedByWall(row, tc, tr, tc, walls);
+      if (pathVerticalFirst || pathHorizontalFirst) {
+        addMove(tr, tc);
+      }
     }
   }
 
