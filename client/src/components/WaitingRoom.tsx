@@ -43,10 +43,10 @@ export const WaitingRoom: React.FC = () => {
   const ffaColors = ['bg-amber-400', 'bg-sky-400', 'bg-rose-400', 'bg-emerald-400', 'bg-purple-400'];
 
   return (
-    <div className="min-h-screen bg-obsidian-950 text-slate-100 p-4 sm:p-6">
-      <div className="mx-auto max-w-6xl">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-obsidian-950 text-slate-100 p-3 sm:p-4 flex flex-col">
+      <div className="mx-auto w-full max-w-6xl flex-1 min-h-0 flex flex-col">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4 shrink-0">
           <div className="flex items-center gap-3">
             <button
               onClick={leaveRoom}
@@ -84,11 +84,11 @@ export const WaitingRoom: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="flex-1 min-h-0 grid gap-4 lg:grid-cols-3">
           {/* Players / Teams Panel */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 min-h-0 lg:overflow-y-auto space-y-4 pr-0.5">
             {room.mode === '1v1' ? (
-              <div className="rounded-2xl border border-slate-800 bg-obsidian-900 p-6">
+              <div className="rounded-2xl border border-slate-800 bg-obsidian-900 p-4 sm:p-5">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                     <Users className="h-4 w-4 text-amber-400" />
@@ -162,7 +162,7 @@ export const WaitingRoom: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="rounded-2xl border border-slate-800 bg-obsidian-900 p-6">
+              <div className="rounded-2xl border border-slate-800 bg-obsidian-900 p-4 sm:p-5">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                     <Users className="h-4 w-4 text-sky-400" />
@@ -268,7 +268,7 @@ export const WaitingRoom: React.FC = () => {
             )}
 
             {/* Action Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-obsidian-900 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-obsidian-900 p-4">
               <div className="flex items-center gap-2 text-xs text-slate-400">
                 <Shield className="h-4 w-4 text-amber-400" />
                 <span>
@@ -306,7 +306,7 @@ export const WaitingRoom: React.FC = () => {
           </div>
 
           {/* Chat Sidebar */}
-          <div className="lg:col-span-1">
+          <div className="lg:col-span-1 min-h-0 lg:h-full">
             <ChatSidebar />
           </div>
         </div>
