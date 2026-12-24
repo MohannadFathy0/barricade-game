@@ -26,16 +26,19 @@ export default function App() {
     rematch,
     movePawn,
     placeWall,
+    useTrickCard,
     requestHint,
   } = useSocket();
 
   const [pendingRoomId, setPendingRoomId] = useState<string | null>(() => getRoomIdFromUrl());
   const [nameInput, setNameInput] = useState(nickname || '');
   const [hint, setHint] = useState<HintAction | null>(null);
+  const [trickTargetMode, setTrickTargetMode] = useState<'opponent' | 'wall' | null>(null);
 
-  // Clear hint whenever the turn advances
+  // Clear hint and trick target mode whenever the turn advances
   useEffect(() => {
     setHint(null);
+    setTrickTargetMode(null);
   }, [room?.gameState?.turnNumber]);
 
   // Auto-join if arriving via /room/:roomId and nickname is already set
@@ -117,6 +120,18 @@ export default function App() {
                 isHost={room.hostId === playerId}
                 allowHostHints={Boolean(room.allowHostHints)}
                 hint={hint}
+                trickTargetMode={trickTargetMode}
+                onActivateTrick={async () => {
+                  const me = room.gameState?.players.find((p) => p.id === playerId);
+                  const card = me?.trickCard;
+                  if (!card || card.used) return;
+                  if (card.needsTarget) {
+                    setTrickTargetMode(card.needsTarget);
+                  } else {
+                    await useTrickCard();
+                  }
+                }}
+                onCancelTrickTarget={() => setTrickTargetMode(null)}
                 onRequestHint={async () => {
                   const h = await requestHint();
                   if (h) setHint(h);
@@ -132,6 +147,15 @@ export default function App() {
                 gameState={room.gameState}
                 playerId={playerId}
                 hint={hint}
+                trickTargetMode={trickTargetMode}
+                onSelectTargetPlayer={async (targetPlayerId) => {
+                  setTrickTargetMode(null);
+                  await useTrickCard({ targetPlayerId });
+                }}
+                onSelectTargetWall={async (wallId) => {
+                  setTrickTargetMode(null);
+                  await useTrickCard({ wallId });
+                }}
                 onMovePawn={(r, c) => {
                   setHint(null);
                   movePawn(r, c);

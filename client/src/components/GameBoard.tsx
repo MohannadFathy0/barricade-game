@@ -6,6 +6,9 @@ interface GameBoardProps {
   gameState: GameState;
   playerId: string;
   hint?: HintAction | null;
+  trickTargetMode?: 'opponent' | 'wall' | null;
+  onSelectTargetPlayer?: (targetPlayerId: string) => void;
+  onSelectTargetWall?: (wallId: string) => void;
   onMovePawn: (row: number, col: number) => void;
   onPlaceWall: (row: number, col: number, orientation: WallOrientation) => Promise<boolean>;
 }
@@ -24,6 +27,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   gameState,
   playerId,
   hint,
+  trickTargetMode = null,
+  onSelectTargetPlayer,
+  onSelectTargetWall,
   onMovePawn,
   onPlaceWall,
 }) => {
@@ -117,8 +123,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       return { type: 'move', row: tileRow, col: tileCol };
     }
 
-    // 2. Otherwise, if player has walls remaining, snap to the nearest horizontal or vertical groove
-    if ((me?.wallsRemaining ?? 0) > 0) {
+    // 2. Otherwise, if player has walls remaining (and not in Double Step bonus move), snap to nearest groove
+    const isDoubleStepBonus =
+      gameState.activeTrick?.playerId === playerId &&
+      gameState.activeTrick?.cardId === 'double_step' &&
+      gameState.activeTrick?.step === 2;
+    if ((me?.wallsRemaining ?? 0) > 0 && !isDoubleStepBonus) {
       const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
       const maxG = boardSize - 2;
 
@@ -144,7 +154,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   };
 
   const handleSvgMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (!isMyTurn || pendingWall) {
+    if (!isMyTurn || pendingWall || trickTargetMode) {
       if (hoverIntent) setHoverIntent(null);
       return;
     }
@@ -165,7 +175,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   };
 
   const handleSvgClick = async (e: React.MouseEvent<SVGSVGElement>) => {
-    if (!isMyTurn || pendingWall) return;
+    if (!isMyTurn || pendingWall || trickTargetMode) return;
     const intent = getIntentFromPointer(e);
     if (!intent) return;
 
@@ -334,6 +344,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               w.color ||
               players.find((p) => p.id === w.placedBy)?.color ||
               (w.team === 'cyan' ? '#38bdf8' : '#f59e0b');
+            const isTargetableWall =
+              trickTargetMode === 'wall' && Boolean(w.id) && w.id !== 'pending';
             return (
               <rect
                 key={w.id || `w-${idx}`}
@@ -344,9 +356,18 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 rx={4}
                 fill={wallColor}
                 opacity={w.id === 'pending' ? 0.85 : 1}
-                stroke="#090b10"
-                strokeWidth={1.2}
-                pointerEvents="none"
+                stroke={isTargetableWall ? '#fb7185' : '#090b10'}
+                strokeWidth={isTargetableWall ? 3 : 1.2}
+                pointerEvents={isTargetableWall ? 'auto' : 'none'}
+                className={isTargetableWall ? 'cursor-pointer hover:opacity-80' : ''}
+                onClick={
+                  isTargetableWall
+                    ? (e) => {
+                        e.stopPropagation();
+                        onSelectTargetWall?.(w.id!);
+                      }
+                    : undefined
+                }
               />
             );
           })}
@@ -421,9 +442,45 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             const cy = PAD + p.pos.row * STEP + CELL / 2;
             const isCurrent = currentPlayer?.id === p.id && status === 'playing';
             const isMe = p.id === playerId;
+            const isTargetableOpponent =
+              trickTargetMode === 'opponent' && !isMe && !p.skipNextTurn;
 
             return (
-              <g key={p.id} pointerEvents="none">
+              <g
+                key={p.id}
+                pointerEvents={isTargetableOpponent ? 'auto' : 'none'}
+                className={isTargetableOpponent ? 'cursor-pointer' : ''}
+                onClick={
+                  isTargetableOpponent
+                    ? (e) => {
+                        e.stopPropagation();
+                        onSelectTargetPlayer?.(p.id);
+                      }
+                    : undefined
+                }
+              >
+                {isTargetableOpponent && (
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={CELL * 0.48}
+                    fill="#38bdf8"
+                    fillOpacity={0.2}
+                    stroke="#38bdf8"
+                    strokeWidth={2.5}
+                    strokeDasharray="4 3"
+                  />
+                )}
+                {p.skipNextTurn && (
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={CELL * 0.45}
+                    fill="none"
+                    stroke="#38bdf8"
+                    strokeWidth={2.5}
+                  />
+                )}
                 {isCurrent && (
                   <circle
                     cx={cx}
@@ -462,10 +519,16 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
       {/* Ghost Preview Validation Feedback */}
       <div className="mt-2 h-5 text-xs font-medium">
-        {isMyTurn && hoverIntent?.type === 'move' && (
+        {trickTargetMode === 'opponent' && (
+          <span className="text-sky-300">Click any glowing opponent pawn to freeze their next turn</span>
+        )}
+        {trickTargetMode === 'wall' && (
+          <span className="text-rose-300">Click any highlighted barricade to destroy it</span>
+        )}
+        {!trickTargetMode && isMyTurn && hoverIntent?.type === 'move' && (
           <span className="text-emerald-400">Click to move pawn here</span>
         )}
-        {isMyTurn && hoverIntent?.type === 'wall' && ghostValidation && (
+        {!trickTargetMode && isMyTurn && hoverIntent?.type === 'wall' && ghostValidation && (
           <span className={ghostValidation.valid ? 'text-emerald-400' : 'text-rose-400'}>
             {ghostValidation.valid
               ? `Click to place ${hoverIntent.orientation === 'H' ? 'Horizontal' : 'Vertical'} barricade`

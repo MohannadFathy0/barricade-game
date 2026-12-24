@@ -20,6 +20,24 @@ export interface Wall {
 
 export type BotLevel = 'easy' | 'medium' | 'hard';
 
+export type TrickCardId = 'double_step' | 'phase_walk' | 'freeze' | 'wall_breaker' | 'fortify';
+
+export interface TrickCardState {
+  id: TrickCardId | null;
+  name: string;
+  shortDesc: string;
+  needsTarget: 'opponent' | 'wall' | null;
+  used: boolean;
+  hidden?: boolean;
+}
+
+export interface ActiveTrickState {
+  playerId: string;
+  cardId: TrickCardId;
+  step?: 1 | 2;
+  blockCenterWin?: boolean;
+}
+
 export type HintAction =
   | { type: 'move'; row: number; col: number }
   | { type: 'wall'; row: number; col: number; orientation: WallOrientation };
@@ -32,6 +50,8 @@ export interface LobbyPlayer {
   connected: boolean;
   isBot?: boolean;
   botLevel?: BotLevel | null;
+  trickCard?: TrickCardState;
+  skipNextTurn?: boolean;
 }
 
 export interface GamePlayer {
@@ -45,6 +65,8 @@ export interface GamePlayer {
   connected: boolean;
   isBot?: boolean;
   botLevel?: BotLevel | null;
+  trickCard?: TrickCardState;
+  skipNextTurn?: boolean;
 }
 
 export interface HillZone {
@@ -80,11 +102,15 @@ export interface GameState {
     controllerId: string | null;
     controllerName: string | null;
   } | null;
+  activeTrick?: ActiveTrickState | null;
   winner: WinnerInfo | null;
   lastAction: {
-    type: 'move' | 'wall' | 'timeout';
+    type: 'move' | 'wall' | 'timeout' | 'trick';
     playerId?: string;
     nickname: string;
+    summary?: string;
+    cardId?: TrickCardId;
+    cardName?: string;
     timestamp: number;
   } | null;
   status: 'playing' | 'finished';

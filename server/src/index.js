@@ -5,7 +5,7 @@ import { Server } from 'socket.io';
 import { RoomManager } from './roomManager.js';
 
 const PORT = process.env.PORT || 3001;
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || true;
 
 const app = express();
 app.use(cors({ origin: CLIENT_ORIGIN, credentials: true }));
@@ -91,6 +91,11 @@ io.on('connection', (socket) => {
     if (typeof callback === 'function') callback(res);
   });
 
+  socket.on('game:use_trick', (payload, callback) => {
+    const res = roomManager.handleUseTrickCard(socket.id, payload);
+    if (typeof callback === 'function') callback(res);
+  });
+
   socket.on('game:request_hint', (_payload, callback) => {
     const res = roomManager.handleRequestHint(socket.id);
     if (typeof callback === 'function') callback(res);
@@ -105,6 +110,6 @@ io.on('connection', (socket) => {
   });
 });
 
-httpServer.listen(PORT, () => {
-  console.log(`[Barricade Server] Listening on http://localhost:${PORT}`);
+httpServer.listen(PORT, '0.0.0.0', () => {
+  console.log(`[Barricade Server] Listening on http://0.0.0.0:${PORT}`);
 });

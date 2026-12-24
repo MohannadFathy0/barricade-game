@@ -4,6 +4,7 @@ import {
   createGameState,
   applyPawnMove,
   applyWallPlacement,
+  applyTrickCard,
   applyTurnTimeout,
   TURN_DURATION_MS,
 } from './gameLogic.js';
@@ -31,9 +32,34 @@ export class RoomManager {
   }
 
   /**
-   * Returns a sanitized snapshot of a room safe to send to clients.
+   * Returns a sanitized snapshot of a room safe to send to a specific viewer.
+   * Unused trick card details are hidden from opponents.
    */
-  serializeRoom(room) {
+  serializeRoom(room, viewerPlayerId = null) {
+    let serializedGameState = room.gameState;
+    if (room.gameState && room.gameState.mode === 'koth') {
+      serializedGameState = {
+        ...room.gameState,
+        players: room.gameState.players.map((p) => {
+          if (!p.trickCard) return p;
+          if (p.id === viewerPlayerId || p.trickCard.used) {
+            return p;
+          }
+          return {
+            ...p,
+            trickCard: {
+              id: null,
+              name: 'Secret Card',
+              shortDesc: 'Hidden until played',
+              needsTarget: null,
+              used: false,
+              hidden: true,
+            },
+          };
+        }),
+      };
+    }
+
     return {
       id: room.id,
       name: room.name,
@@ -53,7 +79,7 @@ export class RoomManager {
         isBot: Boolean(p.isBot),
         botLevel: p.botLevel || null,
       })),
-      gameState: room.gameState,
+      gameState: serializedGameState,
       chat: room.chat.slice(-60),
       createdAt: room.createdAt,
     };
@@ -87,7 +113,11 @@ export class RoomManager {
   }
 
   broadcastRoomUpdate(room) {
-    this.io.to(room.id).emit('room:state', this.serializeRoom(room));
+    for (const p of room.players) {
+      if (p.socketId) {
+        this.io.to(p.socketId).emit('room:state', this.serializeRoom(room, p.id));
+      }
+    }
   }
 
   addSystemMessage(room, text) {
@@ -149,7 +179,7 @@ export class RoomManager {
     this.broadcastRoomUpdate(room);
     this.broadcastLobbyList();
 
-    return { ok: true, room: this.serializeRoom(room) };
+    return { ok: true, room: this.serializeRoom(room, playerId) };
   }
 
   joinRoom({ socket, roomId, playerId, nickname }) {
@@ -177,7 +207,7 @@ export class RoomManager {
       socket.join(room.id);
       this.addSystemMessage(room, `${existing.nickname} reconnected.`);
       this.broadcastRoomUpdate(room);
-      return { ok: true, room: this.serializeRoom(room) };
+      return { ok: true, room: this.serializeRoom(room, playerId) };
     }
 
     if (room.status !== 'waiting') {
@@ -215,7 +245,7 @@ export class RoomManager {
     this.broadcastRoomUpdate(room);
     this.broadcastLobbyList();
 
-    return { ok: true, room: this.serializeRoom(room) };
+    return { ok: true, room: this.serializeRoom(room, playerId) };
   }
 
   switchTeam(socketId, targetTeam) {
@@ -341,7 +371,12 @@ export class RoomManager {
     });
 
     this.scheduleTurnTimer(room);
-    this.addSystemMessage(room, 'Match started! Good luck, commanders.');
+    this.addSystemMessage(
+      room,
+      room.mode === 'koth'
+        ? 'Match started! Each commander received 1 secret balanced trick card.'
+        : 'Match started! Good luck, commanders.'
+    );
     this.broadcastRoomUpdate(room);
     this.broadcastLobbyList();
 
@@ -422,11 +457,17 @@ export class RoomManager {
     const result = applyPawnMove(room.gameState, ref.playerId, row, col);
     if (!result.ok) return result;
 
+    if (result.skippedNames?.length) {
+      for (const name of result.skippedNames) {
+        this.addSystemMessage(room, `${name}'s turn was skipped (Frozen)!`);
+      }
+    }
+
     if (room.gameState.status === 'finished') {
       room.status = 'finished';
       if (room.turnTimer) clearTimeout(room.turnTimer);
       this.addSystemMessage(room, `Victory! ${room.gameState.winner.reason}`);
-    } else {
+    } else if (!result.doubleStepContinuing) {
       this.scheduleTurnTimer(room);
     }
 
@@ -443,6 +484,12 @@ export class RoomManager {
     const result = applyWallPlacement(room.gameState, ref.playerId, row, col, orientation);
     if (!result.ok) return result;
 
+    if (result.skippedNames?.length) {
+      for (const name of result.skippedNames) {
+        this.addSystemMessage(room, `${name}'s turn was skipped (Frozen)!`);
+      }
+    }
+
     if (room.gameState.status === 'finished') {
       room.status = 'finished';
       if (room.turnTimer) clearTimeout(room.turnTimer);
@@ -453,6 +500,22 @@ export class RoomManager {
 
     this.broadcastRoomUpdate(room);
     return { ok: true };
+  }
+
+  handleUseTrickCard(socketId, payload) {
+    const ref = this.socketToPlayer.get(socketId);
+    if (!ref) return { ok: false, error: 'Not in a room.' };
+    const room = this.rooms.get(ref.roomId);
+    if (!room || !room.gameState) return { ok: false, error: 'No active game.' };
+
+    const result = applyTrickCard(room.gameState, ref.playerId, payload || {});
+    if (!result.ok) return result;
+
+    if (result.summary) {
+      this.addSystemMessage(room, result.summary);
+    }
+    this.broadcastRoomUpdate(room);
+    return { ok: true, summary: result.summary };
   }
 
   handleRequestHint(socketId) {

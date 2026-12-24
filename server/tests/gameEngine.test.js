@@ -5,6 +5,7 @@ import {
   getValidPawnMoves,
   applyPawnMove,
   applyWallPlacement,
+  applyTrickCard,
   applyTurnTimeout,
 } from '../src/gameLogic.js';
 import { hasWallCollision, validateWallAntiTrap } from '../src/pathfinding.js';
@@ -140,4 +141,102 @@ test('KOTH chain-jump: players can jump over multiple consecutive pawns without 
     moves.some((m) => m.row === 6 && m.col === 6),
     'Should chain-jump over both Bravo and Charlie to land on (6,6)'
   );
+});
+
+test('KOTH trick cards: deals 1 unique random card per player and leaves 1v1 unaffected', () => {
+  const koth = createGameState({
+    mode: 'koth',
+    wallLimit: 7,
+    lobbyPlayers: [
+      { id: 'p1', nickname: 'A', team: 'ffa', connected: true },
+      { id: 'p2', nickname: 'B', team: 'ffa', connected: true },
+      { id: 'p3', nickname: 'C', team: 'ffa', connected: true },
+      { id: 'p4', nickname: 'D', team: 'ffa', connected: true },
+      { id: 'p5', nickname: 'E', team: 'ffa', connected: true },
+    ],
+  });
+
+  const ids = koth.players.map((p) => p.trickCard?.id);
+  assert.equal(new Set(ids).size, 5, 'All 5 players should receive distinct trick cards');
+  for (const p of koth.players) {
+    assert.equal(p.trickCard.used, false);
+  }
+
+  const duel = createGameState({
+    mode: '1v1',
+    wallLimit: 7,
+    lobbyPlayers: [
+      { id: 'p1', nickname: 'A', team: 'gold', connected: true },
+      { id: 'p2', nickname: 'B', team: 'cyan', connected: true },
+    ],
+  });
+  assert.equal(duel.players[0].trickCard, undefined);
+});
+
+test('KOTH trick cards: balanced effects (fortify, freeze, double_step, phase_walk, wall_breaker)', () => {
+  const makeState = () =>
+    createGameState({
+      mode: 'koth',
+      wallLimit: 5,
+      lobbyPlayers: [
+        { id: 'p1', nickname: 'Alpha', team: 'ffa', connected: true },
+        { id: 'p2', nickname: 'Bravo', team: 'ffa', connected: true },
+        { id: 'p3', nickname: 'Charlie', team: 'ffa', connected: true },
+      ],
+    });
+
+  // Fortify: +2 walls, free action
+  const s1 = makeState();
+  s1.players[0].trickCard = { id: 'fortify', name: 'Fortify', needsTarget: null, used: false };
+  assert.equal(applyTrickCard(s1, 'p1').ok, true);
+  assert.equal(s1.players[0].wallsRemaining, 7);
+  assert.equal(s1.currentTurnIndex, 0, 'Fortify should not end turn');
+  assert.equal(applyTrickCard(s1, 'p1').ok, false, 'Cannot reuse card');
+
+  // Freeze: target skips next turn
+  const s2 = makeState();
+  s2.players[0].trickCard = { id: 'freeze', name: 'Freeze', needsTarget: 'opponent', used: false };
+  assert.equal(applyTrickCard(s2, 'p1', { targetPlayerId: 'p2' }).ok, true);
+  assert.equal(s2.players[1].skipNextTurn, true);
+  const moveRes = applyPawnMove(s2, 'p1', 11, 6);
+  assert.equal(moveRes.ok, true);
+  assert.deepEqual(moveRes.skippedNames, ['Bravo']);
+  assert.equal(s2.currentTurnIndex, 2, 'Turn should skip Bravo and go to Charlie');
+
+  // Double Step: 2 moves, 2nd step cannot enter Center (6,6)
+  const s3 = makeState();
+  s3.players[0].pos = { row: 8, col: 6 };
+  s3.players[0].trickCard = { id: 'double_step', name: 'Double Step', needsTarget: null, used: false };
+  assert.equal(applyTrickCard(s3, 'p1').ok, true);
+  const firstStep = applyPawnMove(s3, 'p1', 7, 6);
+  assert.equal(firstStep.ok, true);
+  assert.equal(firstStep.doubleStepContinuing, true);
+  assert.equal(s3.currentTurnIndex, 0);
+  const step2Moves = getValidPawnMoves(s3, 'p1');
+  assert.ok(!step2Moves.some((m) => m.row === 6 && m.col === 6), '2nd step cannot enter Center');
+  assert.equal(applyWallPlacement(s3, 'p1', 0, 0, 'H').ok, false, 'Cannot place wall on bonus step');
+
+  // Phase Walk: pass through 1 barricade, cannot enter Center (6,6)
+  const s4 = makeState();
+  s4.players[0].pos = { row: 7, col: 6 };
+  s4.walls.push({ id: 'w_mid', row: 6, col: 6, orientation: 'H' });
+  s4.players[0].trickCard = { id: 'phase_walk', name: 'Phase Walk', needsTarget: null, used: false };
+  assert.equal(applyTrickCard(s4, 'p1').ok, true);
+  const phaseMoves = getValidPawnMoves(s4, 'p1');
+  assert.ok(!phaseMoves.some((m) => m.row === 6 && m.col === 6), 'Phase Walk cannot enter Center');
+
+  s4.players[0].pos = { row: 5, col: 4 };
+  s4.walls.push({ id: 'w_side', row: 4, col: 4, orientation: 'H' });
+  const sidePhaseMoves = getValidPawnMoves(s4, 'p1');
+  assert.ok(sidePhaseMoves.some((m) => m.row === 4 && m.col === 4), 'Phase Walk should pass through side wall');
+
+  // Wall Breaker: destroys wall and blocks entering Center this turn
+  const s5 = makeState();
+  s5.players[0].pos = { row: 7, col: 6 };
+  s5.walls.push({ id: 'w_break', row: 6, col: 6, orientation: 'H' });
+  s5.players[0].trickCard = { id: 'wall_breaker', name: 'Wall Breaker', needsTarget: 'wall', used: false };
+  assert.equal(applyTrickCard(s5, 'p1', { wallId: 'w_break' }).ok, true);
+  assert.equal(s5.walls.length, 0);
+  const wbMoves = getValidPawnMoves(s5, 'p1');
+  assert.ok(!wbMoves.some((m) => m.row === 6 && m.col === 6), 'Cannot enter Center on same turn as Wall Breaker');
 });

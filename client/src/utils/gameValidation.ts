@@ -31,9 +31,18 @@ function inBounds(r: number, c: number, size: number): boolean {
 }
 
 export function getValidPawnMoves(gameState: GameState, playerId: string): Position[] {
-  const { boardSize, players, walls } = gameState;
+  const { boardSize, players, walls, activeTrick, hillZone, mode } = gameState;
   const player = players.find((p) => p.id === playerId);
   if (!player) return [];
+
+  const isPhaseWalk =
+    activeTrick?.playerId === playerId && activeTrick?.cardId === 'phase_walk';
+  const blockCenterWin =
+    mode === 'koth' &&
+    Boolean(hillZone) &&
+    activeTrick?.playerId === playerId &&
+    (Boolean(activeTrick.blockCenterWin) ||
+      (activeTrick.cardId === 'double_step' && activeTrick.step === 2));
 
   const isOccupied = (r: number, c: number) =>
     players.some((p) => p.pos.row === r && p.pos.col === c);
@@ -45,6 +54,9 @@ export function getValidPawnMoves(gameState: GameState, playerId: string): Posit
   const addMove = (r: number, c: number) => {
     const key = `${r},${c}`;
     if (!seen.has(key) && inBounds(r, c, boardSize) && !isOccupied(r, c)) {
+      if (blockCenterWin && hillZone && r === hillZone.minRow && c === hillZone.minCol) {
+        return;
+      }
       seen.add(key);
       moves.push({ row: r, col: c });
     }
@@ -61,7 +73,13 @@ export function getValidPawnMoves(gameState: GameState, playerId: string): Posit
     const nr = row + dr;
     const nc = col + dc;
     if (!inBounds(nr, nc, boardSize)) continue;
-    if (isStepBlockedByWall(row, col, nr, nc, walls)) continue;
+    const blocked = isStepBlockedByWall(row, col, nr, nc, walls);
+    if (blocked) {
+      if (isPhaseWalk && !isOccupied(nr, nc)) {
+        addMove(nr, nc);
+      }
+      continue;
+    }
 
     if (!isOccupied(nr, nc)) {
       addMove(nr, nc);

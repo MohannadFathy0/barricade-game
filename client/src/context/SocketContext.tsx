@@ -43,6 +43,7 @@ interface SocketContextValue {
   rematch: () => Promise<void>;
   movePawn: (row: number, col: number) => Promise<boolean>;
   placeWall: (row: number, col: number, orientation: WallOrientation) => Promise<boolean>;
+  useTrickCard: (payload?: { targetPlayerId?: string; wallId?: string }) => Promise<boolean>;
   requestHint: () => Promise<HintAction | null>;
   sendChat: (text: string) => void;
 }
@@ -59,7 +60,7 @@ function getOrCreatePlayerId(): string {
   return id;
 }
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || undefined;
 
 export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const socketRef = useRef<Socket | null>(null);
@@ -285,6 +286,26 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [pushToast]
   );
 
+  const useTrickCard = useCallback(
+    (payload: { targetPlayerId?: string; wallId?: string } = {}) => {
+      return new Promise<boolean>((resolve) => {
+        socketRef.current?.emit(
+          'game:use_trick',
+          payload,
+          (res: { ok: boolean; error?: string; summary?: string }) => {
+            if (!res?.ok && res?.error) {
+              pushToast(res.error, 'error');
+            } else if (res?.summary) {
+              pushToast(res.summary, 'success');
+            }
+            resolve(Boolean(res?.ok));
+          }
+        );
+      });
+    },
+    [pushToast]
+  );
+
   const requestHint = useCallback(() => {
     return new Promise<HintAction | null>((resolve) => {
       socketRef.current?.emit(
@@ -324,6 +345,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         rematch,
         movePawn,
         placeWall,
+        useTrickCard,
         requestHint,
         sendChat,
       }}

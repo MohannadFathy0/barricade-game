@@ -5,6 +5,7 @@ import {
   getGoalPredicate,
   getShortestPathDistance,
 } from './pathfinding.js';
+import { dealTrickCards } from './trickCards.js';
 
 export const TURN_DURATION_MS = 30_000;
 
@@ -79,7 +80,7 @@ function assignSpawns(mode, lobbyPlayers, wallLimit) {
   // King of the Hill Free-For-All (2 to 5 players equally spaced around center (6, 6))
   const active = lobbyPlayers.slice(0, 5);
   const spawns = FFA_SPAWNS_BY_COUNT[active.length] || FFA_SPAWNS_BY_COUNT[5];
-  return active.map((p, idx) => ({
+  const basePlayers = active.map((p, idx) => ({
     id: p.id,
     nickname: p.nickname,
     team: 'ffa',
@@ -91,6 +92,7 @@ function assignSpawns(mode, lobbyPlayers, wallLimit) {
     isBot: Boolean(p.isBot),
     botLevel: p.botLevel || null,
   }));
+  return dealTrickCards(basePlayers);
 }
 
 /**
@@ -114,6 +116,7 @@ export function createGameState({ mode, wallLimit, lobbyPlayers }) {
     scores: null,
     targetScore: null,
     hillControl: null,
+    activeTrick: null, // { playerId, cardId, step?, blockCenterWin? }
     winner: null, // { type: 'player', id, name, team, reason }
     lastAction: null,
     status: 'playing', // 'playing' | 'finished'
@@ -139,9 +142,18 @@ function isOccupied(r, c, players) {
  * Supports 1-tile orthogonal movement and Quoridor-style jumping (straight or diagonal fallback).
  */
 export function getValidPawnMoves(gameState, playerId) {
-  const { boardSize, players, walls } = gameState;
+  const { boardSize, players, walls, activeTrick, hillZone, mode } = gameState;
   const player = players.find((p) => p.id === playerId);
   if (!player) return [];
+
+  const isPhaseWalk =
+    activeTrick?.playerId === playerId && activeTrick?.cardId === 'phase_walk';
+  const blockCenterWin =
+    mode === 'koth' &&
+    hillZone &&
+    activeTrick?.playerId === playerId &&
+    (Boolean(activeTrick.blockCenterWin) ||
+      (activeTrick.cardId === 'double_step' && activeTrick.step === 2));
 
   const { row, col } = player.pos;
   const moves = [];
@@ -150,6 +162,9 @@ export function getValidPawnMoves(gameState, playerId) {
   const addMove = (r, c) => {
     const key = `${r},${c}`;
     if (!seen.has(key) && inBounds(r, c, boardSize) && !isOccupied(r, c, players)) {
+      if (blockCenterWin && r === hillZone.minRow && c === hillZone.minCol) {
+        return;
+      }
       seen.add(key);
       moves.push({ row: r, col: c });
     }
@@ -167,7 +182,15 @@ export function getValidPawnMoves(gameState, playerId) {
     const nc = col + dc;
 
     if (!inBounds(nr, nc, boardSize)) continue;
-    if (isStepBlockedByWall(row, col, nr, nc, walls)) continue;
+    const blocked = isStepBlockedByWall(row, col, nr, nc, walls);
+
+    if (blocked) {
+      // Phase Walk allows stepping orthogonally through a single barricade into an empty tile
+      if (isPhaseWalk && !isOccupied(nr, nc, players)) {
+        addMove(nr, nc);
+      }
+      continue;
+    }
 
     if (!isOccupied(nr, nc, players)) {
       addMove(nr, nc);
@@ -268,13 +291,165 @@ function evaluateHillControl(gameState) {
 }
 
 /**
- * Advances turn pointer to the next player and resets turn timer.
+ * Advances turn pointer to the next player, skipping any frozen players,
+ * and resets turn timer. Returns list of nicknames skipped by Freeze.
  */
 function advanceTurn(gameState) {
-  if (gameState.status !== 'playing') return;
-  gameState.currentTurnIndex = (gameState.currentTurnIndex + 1) % gameState.players.length;
+  const skippedNames = [];
+  if (gameState.status !== 'playing') return skippedNames;
+
+  gameState.activeTrick = null;
+  const total = gameState.players.length;
+  for (let i = 0; i < total; i++) {
+    gameState.currentTurnIndex = (gameState.currentTurnIndex + 1) % total;
+    const candidate = gameState.players[gameState.currentTurnIndex];
+    if (candidate?.skipNextTurn) {
+      candidate.skipNextTurn = false;
+      skippedNames.push(candidate.nickname);
+      continue;
+    }
+    break;
+  }
   gameState.turnNumber += 1;
   gameState.turnStartedAt = Date.now();
+  return skippedNames;
+}
+
+/**
+ * Executes a player's single-use KOTH trick card.
+ */
+export function applyTrickCard(gameState, playerId, payload = {}) {
+  if (gameState.status !== 'playing') {
+    return { ok: false, error: 'Game is already over.' };
+  }
+  if (gameState.mode !== 'koth') {
+    return { ok: false, error: 'Trick cards are only available in King of the Hill.' };
+  }
+
+  const currentPlayer = gameState.players[gameState.currentTurnIndex];
+  if (!currentPlayer || currentPlayer.id !== playerId) {
+    return { ok: false, error: 'It is not your turn.' };
+  }
+
+  const card = currentPlayer.trickCard;
+  if (!card) {
+    return { ok: false, error: 'You do not have a trick card.' };
+  }
+  if (card.used) {
+    return { ok: false, error: 'You have already used your trick card.' };
+  }
+  if (gameState.activeTrick && gameState.activeTrick.playerId === playerId) {
+    return { ok: false, error: 'Finish your active trick effect first.' };
+  }
+
+  if (card.id === 'fortify') {
+    currentPlayer.wallsRemaining += 2;
+    card.used = true;
+    gameState.lastAction = {
+      type: 'trick',
+      cardId: card.id,
+      cardName: card.name,
+      playerId,
+      nickname: currentPlayer.nickname,
+      summary: `${currentPlayer.nickname} used Fortify (+2 barricades)!`,
+      timestamp: Date.now(),
+    };
+    return { ok: true, summary: gameState.lastAction.summary, gameState };
+  }
+
+  if (card.id === 'double_step') {
+    card.used = true;
+    gameState.activeTrick = {
+      playerId,
+      cardId: 'double_step',
+      step: 1,
+      blockCenterWin: false,
+    };
+    gameState.lastAction = {
+      type: 'trick',
+      cardId: card.id,
+      cardName: card.name,
+      playerId,
+      nickname: currentPlayer.nickname,
+      summary: `${currentPlayer.nickname} activated Double Step (2 moves this turn)!`,
+      timestamp: Date.now(),
+    };
+    return { ok: true, summary: gameState.lastAction.summary, gameState };
+  }
+
+  if (card.id === 'phase_walk') {
+    card.used = true;
+    gameState.activeTrick = {
+      playerId,
+      cardId: 'phase_walk',
+      blockCenterWin: true,
+    };
+    gameState.lastAction = {
+      type: 'trick',
+      cardId: card.id,
+      cardName: card.name,
+      playerId,
+      nickname: currentPlayer.nickname,
+      summary: `${currentPlayer.nickname} activated Phase Walk (pass through 1 barricade)!`,
+      timestamp: Date.now(),
+    };
+    return { ok: true, summary: gameState.lastAction.summary, gameState };
+  }
+
+  if (card.id === 'freeze') {
+    const targetPlayer = gameState.players.find(
+      (p) => p.id === payload.targetPlayerId && p.id !== playerId
+    );
+    if (!targetPlayer) {
+      return { ok: false, error: 'Select an opponent to freeze.' };
+    }
+    if (targetPlayer.skipNextTurn) {
+      return { ok: false, error: `${targetPlayer.nickname} is already frozen.` };
+    }
+    targetPlayer.skipNextTurn = true;
+    card.used = true;
+    gameState.lastAction = {
+      type: 'trick',
+      cardId: card.id,
+      cardName: card.name,
+      playerId,
+      nickname: currentPlayer.nickname,
+      targetPlayerId: targetPlayer.id,
+      summary: `${currentPlayer.nickname} used Freeze on ${targetPlayer.nickname}!`,
+      timestamp: Date.now(),
+    };
+    return { ok: true, summary: gameState.lastAction.summary, gameState };
+  }
+
+  if (card.id === 'wall_breaker') {
+    if (gameState.walls.length === 0) {
+      return { ok: false, error: 'There are no barricades on the board to destroy.' };
+    }
+    const wallIdx = gameState.walls.findIndex((w) => w.id === payload.wallId);
+    if (wallIdx === -1) {
+      return { ok: false, error: 'Select a valid barricade to destroy.' };
+    }
+    const [removed] = gameState.walls.splice(wallIdx, 1);
+    card.used = true;
+    gameState.activeTrick = {
+      playerId,
+      cardId: 'wall_breaker',
+      blockCenterWin: true,
+    };
+    gameState.lastAction = {
+      type: 'trick',
+      cardId: card.id,
+      cardName: card.name,
+      playerId,
+      nickname: currentPlayer.nickname,
+      summary: `${currentPlayer.nickname} used Wall Breaker and shattered a barricade!`,
+      removedWallId: removed.id,
+      timestamp: Date.now(),
+    };
+    return { ok: true, summary: gameState.lastAction.summary, gameState };
+  }
+
+  return { ok: false, error: 'Unknown trick card.' };
 }
 
 /**
@@ -327,6 +502,7 @@ export function applyPawnMove(gameState, playerId, targetRow, targetCol) {
     targetRow === gameState.hillZone.minRow &&
     targetCol === gameState.hillZone.minCol
   ) {
+    gameState.activeTrick = null;
     gameState.status = 'finished';
     gameState.winner = {
       type: 'player',
@@ -335,11 +511,26 @@ export function applyPawnMove(gameState, playerId, targetRow, targetCol) {
       team: currentPlayer.team,
       reason: `${currentPlayer.nickname} reached the Center Point first!`,
     };
-    return { ok: true, gameState };
+    return { ok: true, skippedNames: [], gameState };
   }
 
-  advanceTurn(gameState);
-  return { ok: true, gameState };
+  // Handle Double Step: after step 1, player gets a 2nd move (cannot enter Center on step 2)
+  if (
+    gameState.activeTrick?.playerId === playerId &&
+    gameState.activeTrick?.cardId === 'double_step' &&
+    gameState.activeTrick?.step === 1
+  ) {
+    gameState.activeTrick = {
+      playerId,
+      cardId: 'double_step',
+      step: 2,
+      blockCenterWin: true,
+    };
+    return { ok: true, skippedNames: [], doubleStepContinuing: true, gameState };
+  }
+
+  const skippedNames = advanceTurn(gameState);
+  return { ok: true, skippedNames, gameState };
 }
 
 /**
@@ -353,6 +544,14 @@ export function applyWallPlacement(gameState, playerId, row, col, orientation) {
   const currentPlayer = gameState.players[gameState.currentTurnIndex];
   if (!currentPlayer || currentPlayer.id !== playerId) {
     return { ok: false, error: 'It is not your turn.' };
+  }
+
+  if (
+    gameState.activeTrick?.playerId === playerId &&
+    gameState.activeTrick?.cardId === 'double_step' &&
+    gameState.activeTrick?.step === 2
+  ) {
+    return { ok: false, error: 'Double Step bonus action must be a pawn move.' };
   }
 
   if (currentPlayer.wallsRemaining <= 0) {
@@ -396,8 +595,8 @@ export function applyWallPlacement(gameState, playerId, row, col, orientation) {
     evaluateHillControl(gameState);
   }
 
-  advanceTurn(gameState);
-  return { ok: true, gameState };
+  const skippedNames = advanceTurn(gameState);
+  return { ok: true, skippedNames, gameState };
 }
 
 /**
@@ -409,6 +608,7 @@ export function applyTurnTimeout(gameState) {
   const currentPlayer = gameState.players[gameState.currentTurnIndex];
   if (!currentPlayer) return gameState;
 
+  gameState.activeTrick = null;
   const validMoves = getValidPawnMoves(gameState, currentPlayer.id);
   if (validMoves.length > 0) {
     const isGoal = getGoalPredicate(gameState.mode, currentPlayer, gameState.hillZone);

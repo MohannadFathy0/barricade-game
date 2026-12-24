@@ -8,8 +8,14 @@ import {
   ArrowLeft,
   RotateCcw,
   Sparkles,
+  Zap,
+  Snowflake,
+  Hammer,
+  Ghost,
+  ShieldPlus,
+  X,
 } from 'lucide-react';
-import { GameState, HintAction } from '../types/game';
+import { GameState, HintAction, TrickCardId } from '../types/game';
 
 interface HUDProps {
   gameState: GameState;
@@ -17,9 +23,29 @@ interface HUDProps {
   isHost: boolean;
   allowHostHints: boolean;
   hint: HintAction | null;
+  trickTargetMode: 'opponent' | 'wall' | null;
+  onActivateTrick: () => void;
+  onCancelTrickTarget: () => void;
   onRequestHint: () => void;
   onLeave: () => void;
   onRematch: () => void;
+}
+
+function getTrickIcon(cardId: TrickCardId | null | undefined) {
+  switch (cardId) {
+    case 'double_step':
+      return <Zap className="h-4 w-4 text-amber-300" />;
+    case 'phase_walk':
+      return <Ghost className="h-4 w-4 text-violet-300" />;
+    case 'freeze':
+      return <Snowflake className="h-4 w-4 text-sky-300" />;
+    case 'wall_breaker':
+      return <Hammer className="h-4 w-4 text-rose-300" />;
+    case 'fortify':
+      return <ShieldPlus className="h-4 w-4 text-emerald-300" />;
+    default:
+      return <Sparkles className="h-4 w-4 text-amber-300" />;
+  }
 }
 
 export const HUD: React.FC<HUDProps> = ({
@@ -28,6 +54,9 @@ export const HUD: React.FC<HUDProps> = ({
   isHost,
   allowHostHints,
   hint,
+  trickTargetMode,
+  onActivateTrick,
+  onCancelTrickTarget,
   onRequestHint,
   onLeave,
   onRematch,
@@ -152,6 +181,85 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
       )}
 
+      {/* Trick Card Panel (KOTH Only) */}
+      {gameState.mode === 'koth' && me?.trickCard && (
+        <div
+          className={`rounded-2xl border p-4 space-y-2.5 ${
+            trickTargetMode
+              ? 'border-sky-400/70 bg-sky-950/30'
+              : me.trickCard.used
+              ? 'border-slate-800 bg-obsidian-900/70 opacity-75'
+              : 'border-amber-500/40 bg-obsidian-900'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+              {getTrickIcon(me.trickCard.id)}
+              Your Trick Card
+            </span>
+            <span
+              className={`rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase border ${
+                me.trickCard.used
+                  ? 'border-slate-700 bg-slate-800 text-slate-400'
+                  : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+              }`}
+            >
+              {me.trickCard.used ? 'Used' : '1 Use'}
+            </span>
+          </div>
+
+          <div>
+            <div className="text-sm font-black text-white">{me.trickCard.name}</div>
+            <p className="mt-0.5 text-xs text-slate-400 leading-snug">
+              {me.trickCard.shortDesc}
+            </p>
+          </div>
+
+          {gameState.activeTrick?.playerId === playerId && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] font-bold text-amber-200">
+              {gameState.activeTrick.cardId === 'double_step'
+                ? `Double Step Active — Move ${gameState.activeTrick.step}/2`
+                : gameState.activeTrick.cardId === 'phase_walk'
+                ? 'Phase Walk Active — Step through a barricade'
+                : 'Wall Breaker Used — Center blocked this turn'}
+            </div>
+          )}
+
+          {trickTargetMode ? (
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] font-semibold text-sky-300">
+                {trickTargetMode === 'opponent'
+                  ? 'Click an opponent pawn on the board'
+                  : 'Click a barricade on the board to destroy'}
+              </span>
+              <button
+                onClick={onCancelTrickTarget}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-obsidian-950 px-2 py-1 text-[10px] font-bold text-slate-300 hover:bg-slate-800 transition shrink-0"
+              >
+                <X className="h-3 w-3" />
+                Cancel
+              </button>
+            </div>
+          ) : !me.trickCard.used ? (
+            <button
+              onClick={onActivateTrick}
+              disabled={
+                !isMyTurn ||
+                Boolean(gameState.activeTrick) ||
+                (me.trickCard.id === 'wall_breaker' && gameState.walls.length === 0)
+              }
+              className="w-full rounded-xl bg-amber-500 py-2 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed transition"
+            >
+              {me.trickCard.id === 'wall_breaker' && gameState.walls.length === 0
+                ? 'No Barricades on Board'
+                : me.trickCard.needsTarget
+                ? `Select Target for ${me.trickCard.name}`
+                : `Use ${me.trickCard.name}`}
+            </button>
+          ) : null}
+        </div>
+      )}
+
       {/* Controls Guide */}
       <div className="rounded-2xl border border-slate-800 bg-obsidian-900 p-4 space-y-2.5">
         <div className="flex items-center justify-between">
@@ -220,6 +328,24 @@ export const HUD: React.FC<HUDProps> = ({
                   {p.isBot && (
                     <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-sky-300 border border-sky-500/30">
                       BOT
+                    </span>
+                  )}
+                  {p.skipNextTurn && (
+                    <span className="inline-flex items-center gap-0.5 rounded bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-sky-200 border border-sky-400/40">
+                      <Snowflake className="h-2.5 w-2.5" />
+                      Frozen
+                    </span>
+                  )}
+                  {gameState.mode === 'koth' && p.trickCard && (
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase border ${
+                        p.trickCard.used
+                          ? 'border-slate-700 bg-slate-800/80 text-slate-500'
+                          : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                      }`}
+                      title={p.trickCard.hidden ? 'Secret trick card' : p.trickCard.name}
+                    >
+                      {p.trickCard.used ? 'Used' : p.trickCard.hidden ? 'Card' : p.trickCard.name}
                     </span>
                   )}
                   {!p.connected && !p.isBot && (
