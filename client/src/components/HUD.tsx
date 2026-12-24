@@ -81,9 +81,9 @@ export const HUD: React.FC<HUDProps> = ({
   const timerPct = Math.min(100, (secondsLeft / (gameState.turnDurationMs / 1000)) * 100);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       {/* Turn Banner & Timer */}
-      <div className="rounded-2xl border border-slate-800 bg-obsidian-900 p-4">
+      <div className="rounded-2xl border border-slate-800 bg-obsidian-900 p-3">
         <div className="flex items-center justify-between gap-2 mb-2">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -184,7 +184,7 @@ export const HUD: React.FC<HUDProps> = ({
       {/* Trick Card Panel (KOTH Only) */}
       {gameState.mode === 'koth' && me?.trickCard && (
         <div
-          className={`rounded-2xl border p-4 space-y-2.5 ${
+          className={`rounded-2xl border p-3 space-y-2 ${
             trickTargetMode
               ? 'border-sky-400/70 bg-sky-950/30'
               : me.trickCard.used
@@ -261,7 +261,7 @@ export const HUD: React.FC<HUDProps> = ({
       )}
 
       {/* Controls Guide */}
-      <div className="rounded-2xl border border-slate-800 bg-obsidian-900 p-4 space-y-2.5">
+      <div className="rounded-2xl border border-slate-800 bg-obsidian-900 p-3 space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Your Barricades
@@ -300,11 +300,11 @@ export const HUD: React.FC<HUDProps> = ({
       </div>
 
       {/* Players & Remaining Barricades */}
-      <div className="rounded-2xl border border-slate-800 bg-obsidian-900 p-4">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-3">
+      <div className="rounded-2xl border border-slate-800 bg-obsidian-900 p-3">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
           Commanders
         </span>
-        <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+        <div className="space-y-1.5 max-h-[200px] overflow-y-auto pr-1">
           {gameState.players.map((p, idx) => {
             const active = idx === gameState.currentTurnIndex && gameState.status === 'playing';
             return (

@@ -269,8 +269,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const renderedWalls = pendingWall ? [...walls, pendingWall] : walls;
 
   return (
-    <div className="flex flex-col items-center">
-      <div className="relative w-full max-w-[680px] aspect-square rounded-2xl border border-slate-800 bg-obsidian-900 p-2 sm:p-3 shadow-2xl">
+    <div className="flex flex-col items-center justify-center w-full h-full">
+      <div className="relative w-full max-w-[min(680px,calc(100vh-4.5rem))] aspect-square rounded-2xl border border-slate-800 bg-obsidian-900 p-2 sm:p-2.5 shadow-2xl">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${svgSize} ${svgSize}`}

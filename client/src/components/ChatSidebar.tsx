@@ -33,7 +33,7 @@ export const ChatSidebar: React.FC = () => {
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">Room Chat</h3>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[200px] max-h-[420px] lg:max-h-none">
+      <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-0 max-h-[300px] lg:max-h-none">
         {room?.chat.map((msg) => (
           <div key={msg.id} className="text-xs leading-relaxed">
             {msg.team === 'system' ? (

@@ -110,10 +110,10 @@ export default function App() {
       ) : room.status === 'waiting' ? (
         <WaitingRoom />
       ) : room.gameState ? (
-        <div className="min-h-screen bg-obsidian-950 text-slate-100 p-4 sm:p-6">
-          <div className="mx-auto max-w-[1380px] grid gap-6 lg:grid-cols-12 items-start">
+        <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-obsidian-950 text-slate-100 p-3 sm:p-4 flex flex-col">
+          <div className="mx-auto w-full max-w-[1440px] flex-1 min-h-0 grid gap-4 lg:grid-cols-12 items-stretch">
             {/* Left HUD */}
-            <div className="lg:col-span-3 order-2 lg:order-1">
+            <div className="lg:col-span-3 order-2 lg:order-1 min-h-0 lg:h-full lg:overflow-y-auto pr-0.5">
               <HUD
                 gameState={room.gameState}
                 playerId={playerId}
@@ -142,7 +142,7 @@ export default function App() {
             </div>
 
             {/* Center Interactive Board */}
-            <div className="lg:col-span-6 order-1 lg:order-2">
+            <div className="lg:col-span-6 order-1 lg:order-2 min-h-0 flex items-center justify-center">
               <GameBoard
                 gameState={room.gameState}
                 playerId={playerId}
@@ -168,7 +168,7 @@ export default function App() {
             </div>
 
             {/* Right Chat Sidebar */}
-            <div className="lg:col-span-3 order-3 lg:h-[680px]">
+            <div className="lg:col-span-3 order-3 min-h-0 lg:h-full">
               <ChatSidebar />
             </div>
           </div>
