@@ -4,6 +4,7 @@ import {
   validateWallAntiTrap,
   getGoalPredicate,
   getShortestPathDistance,
+  hasValidPath,
 } from './pathfinding.js';
 import { dealTrickCards } from './trickCards.js';
 
@@ -198,9 +199,13 @@ export function getValidPawnMoves(gameState, playerId) {
     const blocked = isStepBlockedByWall(row, col, nr, nc, walls);
 
     if (blocked) {
-      // Phase Walk allows stepping orthogonally through a single barricade into an empty tile
+      // Phase Walk allows stepping orthogonally through a single barricade into an empty tile,
+      // but never into a closed box that has no path to the goal.
       if (isPhaseWalk && !isOccupied(nr, nc, players)) {
-        addMove(nr, nc);
+        const isGoal = getGoalPredicate(mode, player, hillZone);
+        if (hasValidPath(boardSize, { row: nr, col: nc }, isGoal, walls)) {
+          addMove(nr, nc);
+        }
       }
       continue;
     }

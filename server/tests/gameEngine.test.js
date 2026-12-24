@@ -253,6 +253,17 @@ test('KOTH trick cards: balanced effects (fortify, freeze, double_step, phase_wa
   const sidePhaseMoves = getValidPawnMoves(s4, 'p1');
   assert.ok(sidePhaseMoves.some((m) => m.row === 4 && m.col === 4), 'Phase Walk should pass through side wall');
 
+  // Phase Walk: cannot enter a closed box that has no path to the goal
+  const s4b = makeState();
+  // Seal top-left corner (0,0)-(1,0) into a closed box with walls
+  s4b.walls.push({ id: 'box_v', row: 0, col: 0, orientation: 'V' });
+  s4b.walls.push({ id: 'box_h', row: 1, col: 0, orientation: 'H' });
+  s4b.players[0].pos = { row: 0, col: 1 };
+  s4b.players[0].trickCard = { id: 'phase_walk', name: 'Phase Walk', needsTarget: null, used: false };
+  assert.equal(applyTrickCard(s4b, 'p1').ok, true);
+  const closedBoxMoves = getValidPawnMoves(s4b, 'p1');
+  assert.ok(!closedBoxMoves.some((m) => m.row === 0 && m.col === 0), 'Phase Walk must not enter a closed box without the goal');
+
   // Wall Breaker: destroys wall and blocks entering Center this turn
   const s5 = makeState();
   s5.players[0].pos = { row: 7, col: 6 };

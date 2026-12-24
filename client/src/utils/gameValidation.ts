@@ -89,7 +89,9 @@ export function getValidPawnMoves(gameState: GameState, playerId: string): Posit
     const blocked = isStepBlockedByWall(row, col, nr, nc, walls);
     if (blocked) {
       if (isPhaseWalk && !isOccupied(nr, nc)) {
-        addMove(nr, nc);
+        if (hasValidPath(boardSize, { row: nr, col: nc }, isGoalTile, walls)) {
+          addMove(nr, nc);
+        }
       }
       continue;
     }
