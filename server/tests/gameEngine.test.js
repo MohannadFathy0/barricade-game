@@ -121,7 +121,7 @@ test('Turn timeout: auto-plays the best pawn move (shortest BFS path to goal) wi
   assert.equal(state.currentTurnIndex, 1);
 });
 
-test('KOTH chain-jump: players can jump over multiple consecutive pawns without getting body-blocked', () => {
+test('Jump rules: 2 players in a line can jump, 3 in a line cannot jump, and no one can jump onto the goal', () => {
   const state = createGameState({
     mode: 'koth',
     wallLimit: 5,
@@ -132,15 +132,38 @@ test('KOTH chain-jump: players can jump over multiple consecutive pawns without 
     ],
   });
 
-  state.players[0].pos = { row: 6, col: 3 };
-  state.players[1].pos = { row: 6, col: 4 };
-  state.players[2].pos = { row: 6, col: 5 };
+  // 3 players in a line (6,2), (6,3), (6,4) -> p1 cannot jump over p2 & p3
+  state.players[0].pos = { row: 6, col: 2 };
+  state.players[1].pos = { row: 6, col: 3 };
+  state.players[2].pos = { row: 6, col: 4 };
+  const threeInLineMoves = getValidPawnMoves(state, 'p1');
+  assert.ok(!threeInLineMoves.some((m) => m.row === 6 && m.col === 5), '3 players in a line cannot chain-jump');
+  assert.ok(!threeInLineMoves.some((m) => m.row === 5 && m.col === 3), '3 players in a line cannot diagonal-jump');
 
-  const moves = getValidPawnMoves(state, 'p1');
-  assert.ok(
-    moves.some((m) => m.row === 6 && m.col === 6),
-    'Should chain-jump over both Bravo and Charlie to land on (6,6)'
-  );
+  // 2 players in a line away from goal -> p1 CAN jump over p2
+  state.players[2].pos = { row: 0, col: 0 };
+  const twoInLineMoves = getValidPawnMoves(state, 'p1');
+  assert.ok(twoInLineMoves.some((m) => m.row === 6 && m.col === 4), '2 players in a line should allow straight jump');
+
+  // 2 players in a line where landing tile IS the KOTH goal (6,6) -> cannot jump onto goal
+  state.players[0].pos = { row: 6, col: 4 };
+  state.players[1].pos = { row: 6, col: 5 };
+  const jumpToGoalMoves = getValidPawnMoves(state, 'p1');
+  assert.ok(!jumpToGoalMoves.some((m) => m.row === 6 && m.col === 6), 'Cannot jump onto Center goal (6,6)');
+
+  // 1v1: cannot jump onto target edge row (row 0)
+  const duel = createGameState({
+    mode: '1v1',
+    wallLimit: 7,
+    lobbyPlayers: [
+      { id: 'p1', nickname: 'Alice', team: 'gold', connected: true },
+      { id: 'p2', nickname: 'Bob', team: 'cyan', connected: true },
+    ],
+  });
+  duel.players[0].pos = { row: 2, col: 4 };
+  duel.players[1].pos = { row: 1, col: 4 };
+  const duelJumpMoves = getValidPawnMoves(duel, 'p1');
+  assert.ok(!duelJumpMoves.some((m) => m.row === 0 && m.col === 4), 'Cannot jump onto 1v1 goal row');
 });
 
 test('KOTH trick cards: deals 1 unique random card per player and leaves 1v1 unaffected', () => {

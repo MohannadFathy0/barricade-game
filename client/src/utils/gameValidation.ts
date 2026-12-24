@@ -53,10 +53,21 @@ export function getValidPawnMoves(gameState: GameState, playerId: string): Posit
   const moves: Position[] = [];
   const seen = new Set<string>();
 
-  const addMove = (r: number, c: number) => {
+  const isGoalTile = (r: number, c: number) => {
+    if (mode === '1v1') return r === player.targetRow;
+    if (mode === 'koth' && hillZone) {
+      return r === hillZone.minRow && c === hillZone.minCol;
+    }
+    return false;
+  };
+
+  const addMove = (r: number, c: number, isJump = false) => {
     const key = `${r},${c}`;
     if (!seen.has(key) && inBounds(r, c, boardSize) && !isOccupied(r, c)) {
       if (blockCenterWin && hillZone && r === hillZone.minRow && c === hillZone.minCol) {
+        return;
+      }
+      if (isJump && isGoalTile(r, c)) {
         return;
       }
       seen.add(key);
@@ -86,40 +97,36 @@ export function getValidPawnMoves(gameState: GameState, playerId: string): Posit
     if (!isOccupied(nr, nc)) {
       addMove(nr, nc);
     } else {
-      let prevR = nr;
-      let prevC = nc;
-      let jr = nr + dr;
-      let jc = nc + dc;
+      const jr = nr + dr;
+      const jc = nc + dc;
 
-      while (
+      const isThirdPlayerBlocking =
         inBounds(jr, jc, boardSize) &&
-        !isStepBlockedByWall(prevR, prevC, jr, jc, walls) &&
-        isOccupied(jr, jc)
-      ) {
-        prevR = jr;
-        prevC = jc;
-        jr += dr;
-        jc += dc;
+        !isStepBlockedByWall(nr, nc, jr, jc, walls) &&
+        isOccupied(jr, jc);
+
+      if (isThirdPlayerBlocking) {
+        continue;
       }
 
       const canStraightJump =
         inBounds(jr, jc, boardSize) &&
-        !isStepBlockedByWall(prevR, prevC, jr, jc, walls) &&
+        !isStepBlockedByWall(nr, nc, jr, jc, walls) &&
         !isOccupied(jr, jc);
 
       if (canStraightJump) {
-        addMove(jr, jc);
+        addMove(jr, jc, true);
       } else {
         const perpDirs = dr !== 0 ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]];
         for (const [pdr, pdc] of perpDirs) {
-          const diagR = prevR + pdr;
-          const diagC = prevC + pdc;
+          const diagR = nr + pdr;
+          const diagC = nc + pdc;
           if (
             inBounds(diagR, diagC, boardSize) &&
-            !isStepBlockedByWall(prevR, prevC, diagR, diagC, walls) &&
+            !isStepBlockedByWall(nr, nc, diagR, diagC, walls) &&
             !isOccupied(diagR, diagC)
           ) {
-            addMove(diagR, diagC);
+            addMove(diagR, diagC, true);
           }
         }
       }
