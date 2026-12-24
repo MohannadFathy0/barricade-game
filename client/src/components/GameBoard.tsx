@@ -443,7 +443,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             const isCurrent = currentPlayer?.id === p.id && status === 'playing';
             const isMe = p.id === playerId;
             const isTargetableOpponent =
-              trickTargetMode === 'opponent' && !isMe && !p.skipNextTurn;
+              trickTargetMode === 'opponent' && !isMe && !p.shielded;
 
             return (
               <g
@@ -478,6 +478,16 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     r={CELL * 0.45}
                     fill="none"
                     stroke="#38bdf8"
+                    strokeWidth={2.5}
+                  />
+                )}
+                {p.shielded && (
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={CELL * 0.46}
+                    fill="none"
+                    stroke="#10b981"
                     strokeWidth={2.5}
                   />
                 )}
@@ -520,7 +530,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       {/* Ghost Preview Validation Feedback */}
       <div className="mt-2 h-5 text-xs font-medium">
         {trickTargetMode === 'opponent' && (
-          <span className="text-sky-300">Click any glowing opponent pawn to freeze their next turn</span>
+          <span className="text-sky-300">Click any glowing opponent pawn to apply your trick card</span>
         )}
         {trickTargetMode === 'wall' && (
           <span className="text-rose-300">Click any highlighted barricade to destroy it</span>

@@ -37,6 +37,8 @@ export function getValidPawnMoves(gameState: GameState, playerId: string): Posit
 
   const isPhaseWalk =
     activeTrick?.playerId === playerId && activeTrick?.cardId === 'phase_walk';
+  const isDiagonalDash =
+    activeTrick?.playerId === playerId && activeTrick?.cardId === 'diagonal_dash';
   const blockCenterWin =
     mode === 'koth' &&
     Boolean(hillZone) &&
@@ -121,6 +123,18 @@ export function getValidPawnMoves(gameState: GameState, playerId: string): Posit
           }
         }
       }
+    }
+  }
+
+  if (isDiagonalDash) {
+    const diagDirs = [
+      [-1, -1],
+      [-1, 1],
+      [1, -1],
+      [1, 1],
+    ];
+    for (const [dr, dc] of diagDirs) {
+      addMove(row + dr, col + dc);
     }
   }
 

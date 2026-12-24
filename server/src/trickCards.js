@@ -36,6 +36,30 @@ export const TRICK_CARD_DEFS = [
     shortDesc: 'Gain +2 barricades immediately (free action).',
     needsTarget: null,
   },
+  {
+    id: 'diagonal_dash',
+    name: 'Diagonal Dash',
+    shortDesc: 'Step 1 tile diagonally on this move (cannot enter Center).',
+    needsTarget: null,
+  },
+  {
+    id: 'knockback',
+    name: 'Knockback',
+    shortDesc: 'Push an opponent 1 tile away from the Center (free action).',
+    needsTarget: 'opponent',
+  },
+  {
+    id: 'wall_snatch',
+    name: 'Wall Snatch',
+    shortDesc: 'Steal 1 barricade from an opponent (free action).',
+    needsTarget: 'opponent',
+  },
+  {
+    id: 'shield',
+    name: 'Aegis Shield',
+    shortDesc: 'Gain +1 barricade & block opponent tricks until your next turn.',
+    needsTarget: null,
+  },
 ];
 
 export const TRICK_CARD_MAP = Object.fromEntries(
@@ -73,6 +97,7 @@ export function dealTrickCards(players) {
         used: false,
       },
       skipNextTurn: false,
+      shielded: false,
     };
   });
 }

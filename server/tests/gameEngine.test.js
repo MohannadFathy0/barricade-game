@@ -239,4 +239,38 @@ test('KOTH trick cards: balanced effects (fortify, freeze, double_step, phase_wa
   assert.equal(s5.walls.length, 0);
   const wbMoves = getValidPawnMoves(s5, 'p1');
   assert.ok(!wbMoves.some((m) => m.row === 6 && m.col === 6), 'Cannot enter Center on same turn as Wall Breaker');
+
+  // Diagonal Dash: allows diagonal steps, blocks Center (6,6)
+  const s6 = makeState();
+  s6.players[0].pos = { row: 7, col: 7 };
+  s6.players[0].trickCard = { id: 'diagonal_dash', name: 'Diagonal Dash', needsTarget: null, used: false };
+  assert.equal(applyTrickCard(s6, 'p1').ok, true);
+  const diagMoves = getValidPawnMoves(s6, 'p1');
+  assert.ok(diagMoves.some((m) => m.row === 8 && m.col === 8), 'Should allow diagonal step away');
+  assert.ok(!diagMoves.some((m) => m.row === 6 && m.col === 6), 'Diagonal Dash cannot enter Center');
+
+  // Knockback: pushes opponent 1 tile away from Center (6,6)
+  const s7 = makeState();
+  s7.players[1].pos = { row: 5, col: 6 };
+  s7.players[0].trickCard = { id: 'knockback', name: 'Knockback', needsTarget: 'opponent', used: false };
+  assert.equal(applyTrickCard(s7, 'p1', { targetPlayerId: 'p2' }).ok, true);
+  assert.deepEqual(s7.players[1].pos, { row: 4, col: 6 });
+
+  // Wall Snatch: steals 1 barricade from opponent
+  const s8 = makeState();
+  s8.players[0].trickCard = { id: 'wall_snatch', name: 'Wall Snatch', needsTarget: 'opponent', used: false };
+  assert.equal(applyTrickCard(s8, 'p1', { targetPlayerId: 'p2' }).ok, true);
+  assert.equal(s8.players[0].wallsRemaining, 6);
+  assert.equal(s8.players[1].wallsRemaining, 4);
+
+  // Aegis Shield: +1 wall and blocks opponent targeted tricks
+  const s9 = makeState();
+  s9.players[0].trickCard = { id: 'shield', name: 'Aegis Shield', needsTarget: null, used: false };
+  s9.players[1].trickCard = { id: 'freeze', name: 'Freeze', needsTarget: 'opponent', used: false };
+  assert.equal(applyTrickCard(s9, 'p1').ok, true);
+  assert.equal(s9.players[0].wallsRemaining, 6);
+  assert.equal(s9.players[0].shielded, true);
+  applyPawnMove(s9, 'p1', 11, 6);
+  const blockedFreeze = applyTrickCard(s9, 'p2', { targetPlayerId: 'p1' });
+  assert.equal(blockedFreeze.ok, false, 'Shield should block Freeze');
 });

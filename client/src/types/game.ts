@@ -20,7 +20,16 @@ export interface Wall {
 
 export type BotLevel = 'easy' | 'medium' | 'hard';
 
-export type TrickCardId = 'double_step' | 'phase_walk' | 'freeze' | 'wall_breaker' | 'fortify';
+export type TrickCardId =
+  | 'double_step'
+  | 'phase_walk'
+  | 'freeze'
+  | 'wall_breaker'
+  | 'fortify'
+  | 'diagonal_dash'
+  | 'knockback'
+  | 'wall_snatch'
+  | 'shield';
 
 export interface TrickCardState {
   id: TrickCardId | null;
@@ -52,6 +61,7 @@ export interface LobbyPlayer {
   botLevel?: BotLevel | null;
   trickCard?: TrickCardState;
   skipNextTurn?: boolean;
+  shielded?: boolean;
 }
 
 export interface GamePlayer {
@@ -67,6 +77,7 @@ export interface GamePlayer {
   botLevel?: BotLevel | null;
   trickCard?: TrickCardState;
   skipNextTurn?: boolean;
+  shielded?: boolean;
 }
 
 export interface HillZone {

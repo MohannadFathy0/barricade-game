@@ -148,6 +148,8 @@ export function getValidPawnMoves(gameState, playerId) {
 
   const isPhaseWalk =
     activeTrick?.playerId === playerId && activeTrick?.cardId === 'phase_walk';
+  const isDiagonalDash =
+    activeTrick?.playerId === playerId && activeTrick?.cardId === 'diagonal_dash';
   const blockCenterWin =
     mode === 'koth' &&
     hillZone &&
@@ -237,6 +239,18 @@ export function getValidPawnMoves(gameState, playerId) {
     }
   }
 
+  if (isDiagonalDash) {
+    const diagDirs = [
+      [-1, -1],
+      [-1, 1],
+      [1, -1],
+      [1, 1],
+    ];
+    for (const [dr, dc] of diagDirs) {
+      addMove(row + dr, col + dc);
+    }
+  }
+
   return moves;
 }
 
@@ -303,6 +317,9 @@ function advanceTurn(gameState) {
   for (let i = 0; i < total; i++) {
     gameState.currentTurnIndex = (gameState.currentTurnIndex + 1) % total;
     const candidate = gameState.players[gameState.currentTurnIndex];
+    if (candidate?.shielded) {
+      candidate.shielded = false;
+    }
     if (candidate?.skipNextTurn) {
       candidate.skipNextTurn = false;
       skippedNames.push(candidate.nickname);
@@ -403,6 +420,9 @@ export function applyTrickCard(gameState, playerId, payload = {}) {
     if (!targetPlayer) {
       return { ok: false, error: 'Select an opponent to freeze.' };
     }
+    if (targetPlayer.shielded) {
+      return { ok: false, error: `${targetPlayer.nickname} is protected by Aegis Shield.` };
+    }
     if (targetPlayer.skipNextTurn) {
       return { ok: false, error: `${targetPlayer.nickname} is already frozen.` };
     }
@@ -444,6 +464,127 @@ export function applyTrickCard(gameState, playerId, payload = {}) {
       nickname: currentPlayer.nickname,
       summary: `${currentPlayer.nickname} used Wall Breaker and shattered a barricade!`,
       removedWallId: removed.id,
+      timestamp: Date.now(),
+    };
+    return { ok: true, summary: gameState.lastAction.summary, gameState };
+  }
+
+  if (card.id === 'diagonal_dash') {
+    card.used = true;
+    gameState.activeTrick = {
+      playerId,
+      cardId: 'diagonal_dash',
+      blockCenterWin: true,
+    };
+    gameState.lastAction = {
+      type: 'trick',
+      cardId: card.id,
+      cardName: card.name,
+      playerId,
+      nickname: currentPlayer.nickname,
+      summary: `${currentPlayer.nickname} activated Diagonal Dash!`,
+      timestamp: Date.now(),
+    };
+    return { ok: true, summary: gameState.lastAction.summary, gameState };
+  }
+
+  if (card.id === 'knockback') {
+    const targetPlayer = gameState.players.find(
+      (p) => p.id === payload.targetPlayerId && p.id !== playerId
+    );
+    if (!targetPlayer) {
+      return { ok: false, error: 'Select an opponent to push back.' };
+    }
+    if (targetPlayer.shielded) {
+      return { ok: false, error: `${targetPlayer.nickname} is protected by Aegis Shield.` };
+    }
+
+    const centerR = gameState.hillZone ? gameState.hillZone.minRow : Math.floor(gameState.boardSize / 2);
+    const centerC = gameState.hillZone ? gameState.hillZone.minCol : Math.floor(gameState.boardSize / 2);
+    const curDist = Math.abs(targetPlayer.pos.row - centerR) + Math.abs(targetPlayer.pos.col - centerC);
+
+    const dirs = [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ];
+    let bestTile = null;
+    let bestDist = -1;
+    for (const [dr, dc] of dirs) {
+      const nr = targetPlayer.pos.row + dr;
+      const nc = targetPlayer.pos.col + dc;
+      if (!inBounds(nr, nc, gameState.boardSize)) continue;
+      if (isOccupied(nr, nc, gameState.players)) continue;
+      if (isStepBlockedByWall(targetPlayer.pos.row, targetPlayer.pos.col, nr, nc, gameState.walls)) continue;
+      if (nr === centerR && nc === centerC) continue;
+      const d = Math.abs(nr - centerR) + Math.abs(nc - centerC);
+      if (d > bestDist) {
+        bestDist = d;
+        bestTile = { row: nr, col: nc };
+      }
+    }
+
+    if (!bestTile || bestDist <= curDist) {
+      return { ok: false, error: `${targetPlayer.nickname} cannot be pushed further back.` };
+    }
+
+    targetPlayer.pos = bestTile;
+    card.used = true;
+    gameState.lastAction = {
+      type: 'trick',
+      cardId: card.id,
+      cardName: card.name,
+      playerId,
+      nickname: currentPlayer.nickname,
+      targetPlayerId: targetPlayer.id,
+      summary: `${currentPlayer.nickname} used Knockback on ${targetPlayer.nickname}!`,
+      timestamp: Date.now(),
+    };
+    return { ok: true, summary: gameState.lastAction.summary, gameState };
+  }
+
+  if (card.id === 'wall_snatch') {
+    const targetPlayer = gameState.players.find(
+      (p) => p.id === payload.targetPlayerId && p.id !== playerId
+    );
+    if (!targetPlayer) {
+      return { ok: false, error: 'Select an opponent to steal a barricade from.' };
+    }
+    if (targetPlayer.shielded) {
+      return { ok: false, error: `${targetPlayer.nickname} is protected by Aegis Shield.` };
+    }
+    if (targetPlayer.wallsRemaining <= 0) {
+      return { ok: false, error: `${targetPlayer.nickname} has no barricades left to steal.` };
+    }
+
+    targetPlayer.wallsRemaining -= 1;
+    currentPlayer.wallsRemaining += 1;
+    card.used = true;
+    gameState.lastAction = {
+      type: 'trick',
+      cardId: card.id,
+      cardName: card.name,
+      playerId,
+      nickname: currentPlayer.nickname,
+      targetPlayerId: targetPlayer.id,
+      summary: `${currentPlayer.nickname} snatched 1 barricade from ${targetPlayer.nickname}!`,
+      timestamp: Date.now(),
+    };
+    return { ok: true, summary: gameState.lastAction.summary, gameState };
+  }
+
+  if (card.id === 'shield') {
+    currentPlayer.shielded = true;
+    currentPlayer.wallsRemaining += 1;
+    card.used = true;
+    gameState.lastAction = {
+      type: 'trick',
+      cardId: card.id,
+      cardName: card.name,
+      playerId,
+      nickname: currentPlayer.nickname,
+      summary: `${currentPlayer.nickname} activated Aegis Shield (+1 barricade & trick immunity)!`,
       timestamp: Date.now(),
     };
     return { ok: true, summary: gameState.lastAction.summary, gameState };

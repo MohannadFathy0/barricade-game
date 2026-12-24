@@ -13,6 +13,10 @@ import {
   Hammer,
   Ghost,
   ShieldPlus,
+  ShieldCheck,
+  Wind,
+  Hand,
+  Compass,
   X,
 } from 'lucide-react';
 import { GameState, HintAction, TrickCardId } from '../types/game';
@@ -43,6 +47,14 @@ function getTrickIcon(cardId: TrickCardId | null | undefined) {
       return <Hammer className="h-4 w-4 text-rose-300" />;
     case 'fortify':
       return <ShieldPlus className="h-4 w-4 text-emerald-300" />;
+    case 'diagonal_dash':
+      return <Compass className="h-4 w-4 text-cyan-300" />;
+    case 'knockback':
+      return <Wind className="h-4 w-4 text-orange-300" />;
+    case 'wall_snatch':
+      return <Hand className="h-4 w-4 text-fuchsia-300" />;
+    case 'shield':
+      return <ShieldCheck className="h-4 w-4 text-emerald-300" />;
     default:
       return <Sparkles className="h-4 w-4 text-amber-300" />;
   }
@@ -221,6 +233,8 @@ export const HUD: React.FC<HUDProps> = ({
                 ? `Double Step Active — Move ${gameState.activeTrick.step}/2`
                 : gameState.activeTrick.cardId === 'phase_walk'
                 ? 'Phase Walk Active — Step through a barricade'
+                : gameState.activeTrick.cardId === 'diagonal_dash'
+                ? 'Diagonal Dash Active — Step 1 tile diagonally'
                 : 'Wall Breaker Used — Center blocked this turn'}
             </div>
           )}
@@ -334,6 +348,12 @@ export const HUD: React.FC<HUDProps> = ({
                     <span className="inline-flex items-center gap-0.5 rounded bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-sky-200 border border-sky-400/40">
                       <Snowflake className="h-2.5 w-2.5" />
                       Frozen
+                    </span>
+                  )}
+                  {p.shielded && (
+                    <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-200 border border-emerald-400/40">
+                      <ShieldCheck className="h-2.5 w-2.5" />
+                      Shield
                     </span>
                   )}
                   {gameState.mode === 'koth' && p.trickCard && (
